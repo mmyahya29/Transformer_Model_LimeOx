@@ -13,8 +13,8 @@ TRAIN=ROOT/'10_train_classifier/run'
 BASE=TRAIN/'artifacts/weighted_sqrt/best_model.pt'
 OUT=TRAIN/'artifacts'/RUN_NAME/'targeted_continuation'
 CONFIG_SOURCE=TRAIN/'train_config.json'
-STEP11=ROOT/'11_evaluate_report/run/stage.ipynb'
-EVAL_OUT=ROOT/'11_evaluate_report/run'/RUN_NAME/'targeted_continuation'
+STEP11=ROOT/'10_train_classifier/run/evaluate.py'
+EVAL_OUT=ROOT/'10_train_classifier/run/evaluation'/RUN_NAME/'targeted_continuation'
 LOG=OUT/'training_live.log'
 PIPELINE_LOG=ROOT/'01_collect/run/additional_100k/continue_pipeline.log'
 BATCH_IDS=[f'batch_{i:04d}' for i in range(1,6)]
@@ -114,8 +114,7 @@ if code: raise SystemExit(f'Training stopped with exit code {code}; resumable ar
 if not (OUT/'best_model.pt').is_file(): raise SystemExit('No selected checkpoint was produced.')
 EVAL_OUT.mkdir(parents=True,exist_ok=True)
 env=os.environ.copy();env['NEWS_RUN_NAME']=RUN_NAME
-eval_command=[str(PYTHON),'-m','nbconvert','--to','notebook','--execute','--ExecutePreprocessor.timeout=-1',
-              '--output','step_11_evaluation.ipynb','--output-dir',str(EVAL_OUT),str(STEP11)]
+eval_command=[str(PYTHON), '-u', str(STEP11)]
 emit('Training complete; starting held-out Step 11 evaluation.')
 with (EVAL_OUT/'evaluation_live.log').open('a',encoding='utf-8',buffering=1) as log:
  proc=subprocess.Popen(eval_command,cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)

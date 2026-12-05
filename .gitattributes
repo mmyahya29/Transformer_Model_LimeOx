@@ -1,1 +1,2 @@
-*.ipynb filter=assessment-notebook
+# Assessment reports include saved outputs and use LF line endings.
+*.ipynb text eol=lf -filter

@@ -1,3 +1,5 @@
+> For the current ten-stage assessment, use the [notebook index and run guides](README.md). This document records the original project plan.
+
 # News article processing, clustering and classification
 
 Build a classifier that takes an article's generated summary and returns a news category, its ID and a probability. The project specification is the supplied *End-to-End News Article Processing, Clustering, and Classification Pipeline* PRD, especially §§3–5 and 7–9. This plan maps the pipeline stages to the required submission tree. [Workflow diagram](news-workflow.png)
