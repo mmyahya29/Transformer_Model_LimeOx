@@ -1,0 +1,5 @@
+-r ../../06_embed_summaries/run/requirements-run.txt
+bokeh==3.10.2
+requests==2.34.2
+nbformat==5.11.1
+nbconvert==7.17.2

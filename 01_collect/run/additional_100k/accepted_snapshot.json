@@ -1,0 +1,42 @@
+{
+  "rows": 98582,
+  "columns": [
+    "article_id",
+    "article_url",
+    "source",
+    "source_url",
+    "title",
+    "body_text",
+    "time_scraped"
+  ],
+  "output": "english_additional.accepted.csv",
+  "sha256": "028521b48550f89c063158f4758176dcfa20374205312f2192dd19a1b1bbece7",
+  "batches": [
+    {
+      "file": "batches/batch_0001.csv",
+      "rows": 20000,
+      "sha256": "a5017fac64b246891774b8cf6229d78427ff9d3d3612553a916ffcba60c3c31e"
+    },
+    {
+      "file": "batches/batch_0002.csv",
+      "rows": 20000,
+      "sha256": "befed50cf127fd6d677780de7259514adbfb4b8910f8faf3ca32725abba79db0"
+    },
+    {
+      "file": "batches/batch_0003.csv",
+      "rows": 20000,
+      "sha256": "381fae7f6cf4b3bc221132a13f89754d4bc4c3f29f5272fdc5afa3b129a17111"
+    },
+    {
+      "file": "batches/batch_0004.csv",
+      "rows": 20000,
+      "sha256": "9ac309b7b234518ecfecfed1056b5d347b5cd8e250ddf33282509ae0f7863cb8"
+    },
+    {
+      "file": "batches/batch_0005.csv",
+      "rows": 18582,
+      "sha256": "6a3e3e9051eff4b10492b818d00e3a7643ff8d2a845d65909231b0964b7e5af1"
+    }
+  ],
+  "selection": "All committed pages with enrich_state='ok' and nonempty trimmed title and body_text on 2026-12-04. Four earlier immutable batches followed by the remaining accepted pages ordered by time_scraped and url_key."
+}

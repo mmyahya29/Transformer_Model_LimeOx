@@ -1,0 +1,141 @@
+diff --git a/PIPELINE_GUIDE.md b/PIPELINE_GUIDE.md
+index 55fb69c..25b337f 100644
+--- a/PIPELINE_GUIDE.md
++++ b/PIPELINE_GUIDE.md
+@@ -44,6 +44,10 @@ That is *discovery*, and it never opens an article page: a sitemap item already
+ date and often the author, so one request yields hundreds of records. [harvest.py](src/supescrapper/harvest.py)
+ is that part — regex over raw bytes, no DOM, ~2.4 to 3.9 records per request.
+ 
++### English-only article gate
++
++The `--pipeline` mode runs Lingua 2.2.0 on each extracted headline and the first 1,200 characters of the article body. Only a detected English article enters the accepted export and counts toward `--pipeline-target`. Non-English or unknown-language rows are retained in the rejected export with state `non_english` and an explicit error reason. The gate operates on article text rather than publisher domains or feed language metadata.
++
+ ### What the scraper looks for
+ 
+ Discovery gives metadata, not text, so each article URL is then fetched once and parsed
+diff --git a/README.md b/README.md
+index 9f9a4c9..7457649 100644
+--- a/README.md
++++ b/README.md
+@@ -120,6 +120,8 @@ checkpoint/resume.
+ 
+ ## Features
+ 
++The volume `--pipeline` fetcher detects the language of each extracted article using Lingua 2.2.0 on the headline plus the first 1,200 body characters. Only English rows count toward its article target and appear in the accepted export. Other or uncertain languages are retained in the rejected export with a `non_english` state and a filter reason, so the language decision is auditable.
++
+ - **Auto-detection** — static pages use `requests`; JS-rendered SPAs switch to Playwright
+ - **Fluent API** — chain `.fetch().query().where().extract().export()` in one line
+ - **CSS / XPath / Regex selectors** plus full-text `search()`
+diff --git a/pyproject.toml b/pyproject.toml
+index b34c9f9..48e889a 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -33,6 +33,7 @@ dependencies = [
+     # `supescrapper.config` reads the YAML config file and `--crawl-config`/`--config` read a preset,
+     # so an installed tool needs PyYAML to answer `--help`, let alone `--paths`.
+     "PyYAML>=6.0",
++    "lingua-language-detector==2.2.0",
+ ]
+ 
+ [project.optional-dependencies]
+diff --git a/src/supescrapper/pipeline.py b/src/supescrapper/pipeline.py
+index 670b81e..d9a3a6f 100644
+--- a/src/supescrapper/pipeline.py
++++ b/src/supescrapper/pipeline.py
+@@ -71,11 +71,24 @@ from pathlib import Path
+ from types import SimpleNamespace
+ from urllib.parse import urlparse
+ 
++from lingua import Language, LanguageDetectorBuilder
++
+ from . import config
+ from . import harvest as hs
+ from . import readable
+ from .enrich import (HttpFetcher, Ledger, age_days, new_stats, pw_close, scrape_row)
+ 
++_ENGLISH_DETECTOR = None
++
++
++def is_english_article(title: str, body: str) -> bool:
++    """Keep only English articles using headline and up to 1,200 body characters."""
++    global _ENGLISH_DETECTOR
++    if _ENGLISH_DETECTOR is None:
++        _ENGLISH_DETECTOR = LanguageDetectorBuilder.from_all_languages().with_low_accuracy_mode().build()
++    sample = f"{title}. {body[:1200]}".strip()
++    return _ENGLISH_DETECTOR.detect_language_of(sample) == Language.ENGLISH
++
+ 
+ def ledger_key(url: str) -> str:
+     """The `pages` primary key: host + path + query, exactly as enrich.py computes it."""
+@@ -304,6 +317,18 @@ async def run(cfg) -> dict:                                   # noqa: C901 - one
+                 if fetcher is None:
+                     fetcher = fetchers[host] = HttpFetcher(cfg.host_interval, cfg.timeout)
+                 state = await scrape_row(row, fetcher, ledger, cfg, stats, lock, pw_pool)
++                if state == "ok":
++                    saved = ledger.conn.execute(
++                        "SELECT title, body_text FROM pages WHERE url_key=?", (row["url_key"],)
++                    ).fetchone()
++                    if not saved or not is_english_article(saved[0] or "", saved[1] or ""):
++                        ledger.record(row["url_key"], {"error": "language-filter:non-english-or-unknown"},
++                                      "non_english")
++                        async with lock:
++                            stats["state"]["ok"] -= 1
++                            stats["state"]["non_english"] += 1
++                            stats["ok"] -= 1
++                        state = "non_english"
+                 async with lock:
+                     dead = state in ("failed", "blocked")
+                     host_fails[host] = host_fails.get(host, 0) + 1 if dead else 0
+@@ -337,7 +362,11 @@ async def run(cfg) -> dict:                                   # noqa: C901 - one
+             await asyncio.sleep(cfg.heartbeat)
+             el = time.monotonic() - started
+             rate = stats["attempted"] / el if el > 0 else 0
+-            ok_share = stats["ok"] / max(1, stats["attempted"])
++            # `stats["ok"]` is cumulative across ledger resumes, while
++            # `attempted` and `state["ok"]` count only this process. Use the
++            # per-run success rate for ETA or resumed jobs appear much faster
++            # than they are.
++            ok_share = stats["state"].get("ok", 0) / max(1, stats["attempted"])
+             need = max(0, cfg.target - stats["ok"])
+             eta = need / max(rate * max(ok_share, 0.01), 0.01) / 60
+             print(f"[{el/60:5.1f} min] ok {stats['ok']:,}/{cfg.target:,} "
+@@ -522,7 +551,7 @@ def build_parser() -> argparse.ArgumentParser:
+                          "(default: <db without extension>_index.db)")
+     ap.add_argument("--out", default=config.default("1_scraping/exports/scraped.csv"),
+                     help="export path ('' to skip)")
+-    ap.add_argument("--out-states", default="ok,thin,blocked,failed",
++    ap.add_argument("--out-states", default="ok,thin,blocked,failed,non_english",
+                     help="enrich_state rows to export; the unfetched backlog stays in the ledger "
+                          "('all' exports every row)")
+     ap.add_argument("--max-age-days", type=float, default=0,
+diff --git a/tests/test_pipeline.py b/tests/test_pipeline.py
+index dbdcfc6..7b40f28 100644
+--- a/tests/test_pipeline.py
++++ b/tests/test_pipeline.py
+@@ -13,7 +13,7 @@ import pytest
+ import supescrapper.harvest as hs
+ from supescrapper import readable
+ from supescrapper.enrich import HttpFetcher
+-from supescrapper.pipeline import build_parser, contract_row, ledger_key, run
++from supescrapper.pipeline import build_parser, contract_row, is_english_article, ledger_key, run
+ from supescrapper.pipeline import main as pipeline_main
+ 
+ ARTICLE_PAGE = """<html><head>
+@@ -25,6 +25,17 @@ ARTICLE_PAGE = """<html><head>
+ </article><footer>All rights reserved</footer></body></html>"""
+ 
+ 
++def test_english_gate_uses_article_text():
++    assert is_english_article(
++        "Council approves a new budget",
++        "Officials said the program will begin next month after public hearings.",
++    )
++    assert not is_english_article(
++        "El consejo aprueba un nuevo presupuesto",
++        "Las autoridades dijeron que el programa comenzará el próximo mes.",
++    )
++
++
+ def news_sitemap(host: str, n: int = 3, start: int = 0) -> str:
+     blocks = "".join(
+         f"<url><loc>https://{host}/news/a{i}</loc><news:news>"

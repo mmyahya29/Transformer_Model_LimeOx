@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "prompt_version": "v6",
+  "body_limit_chars": 140000,
+  "batch_size": 16,
+  "max_batch_chars": 160000,
+  "concurrency": 16,
+  "requests_per_minute": 20,
+  "request_timeout_seconds": 600,
+  "max_retries": 5,
+  "temperature": 1.0,
+  "top_p": 0.95,
+  "reasoning_effort": "low",
+  "max_tokens_per_article": 32768,
+  "max_tokens_overhead": 128,
+  "accepted_sentence_counts": [
+    4,
+    5
+  ],
+  "summary_method": "nvidia_nim",
+  "api_key_source": "process_environment_or_supescrapper_key_loader",
+  "api_key_persisted": false,
+  "model_profiles": {
+    "mistralai/mistral-large-4-1t-a52b": {
+      "requests_per_minute": 12,
+      "max_tokens_per_article": 4096,
+      "max_tokens_overhead": 128,
+      "reasoning_effort": null,
+      "max_tokens_per_request": 4096,
+      "temperature": 0.0,
+      "top_p": 0.7
+    },
+    "nvidia/nemotron-3.5-bolt-e4b": {
+      "requests_per_minute": 4,
+      "max_tokens_per_article": 480,
+      "max_tokens_overhead": 96,
+      "reasoning_effort": null,
+      "temperature": 0.0,
+      "top_p": 0.7
+    },
+    "nvidia/nemotron-3.5-lightning-30b-a3b": {
+      "requests_per_minute": 20,
+      "max_tokens_per_article": 32768,
+      "max_tokens_overhead": 0,
+      "max_tokens_per_request": 8192,
+      "temperature": 0.2,
+      "top_p": 0.95,
+      "reasoning_effort": null,
+      "extra_body": {
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        }
+      },
+      "response_format": {
+        "type": "json_schema",
+        "json_schema": {
+          "name": "news_article_summaries",
+          "strict": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "summaries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "i": {
+                      "type": "integer"
+                    },
+                    "sentences": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 4,
+                      "maxItems": 5
+                    }
+                  },
+                  "required": [
+                    "i",
+                    "sentences"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "summaries"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "concurrency": 16,
+      "input_layout": "developer_instructions_user_article_data"
+    },
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+      "requests_per_minute": 20,
+      "max_tokens_per_article": 192,
+      "max_tokens_overhead": 256,
+      "temperature": 0.0,
+      "top_p": 0.7,
+      "reasoning_effort": null,
+      "request_fields": {
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        }
+      },
+      "input_layout": "single_prompt_indexed_articles",
+      "summary_policy": "prompt_v6_exactly_four_sentences_max_15_words_each",
+      "response_format": {
+        "type": "json_object"
+      }
+    }
+  },
+  "max_tokens_per_request": 16384
+}

@@ -1,0 +1,3 @@
+# Main assessment setup: Python 3.12 on Windows, including CUDA-enabled PyTorch.
+-r requirements-assessment.txt
+-r 01_collect/run/requirements.lock.txt
