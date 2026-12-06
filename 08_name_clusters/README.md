@@ -7,3 +7,5 @@ The names describe the merged sections directly. Keeping the fine label makes it
 [Assignment counts and interactive summary map](08_name_clusters.ipynb)
 
 [Stage findings](summary.md)
+
+The map cell writes its interactive summary tooltips to the ignored local file `run/six_class/private_summary_explorer.html`. The committed notebook displays the static cluster plot.
