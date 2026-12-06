@@ -12,7 +12,7 @@ from train import RobertaSummaryClassifier
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path, default=Path(__file__).resolve().parent /
-                        "artifacts/weighted_sqrt/best_model.pt")
+                        "artifacts/six_class/best_six_class_model.pt")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--summary", action="append", help="Repeat for multiple summaries.")
     source.add_argument("--parquet", type=Path, help="Stage 03/04 file containing article_id and summary.")
@@ -26,7 +26,7 @@ def main():
     checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
     if checkpoint.get("input_mode", "summary") != "summary":
         parser.error("This command requires a summary-only checkpoint.")
-    names = checkpoint["class_names"]
+    names = checkpoint.get("labels") or checkpoint["class_names"]
     tokenizer = AutoTokenizer.from_pretrained(args.checkpoint.parent / "tokenizer", local_files_only=True)
     encoder_config = AutoConfig.from_pretrained(args.encoder_config or checkpoint["model_name"])
     # The retained epoch-3 format predates the dropout field. Dropout is disabled in eval mode.

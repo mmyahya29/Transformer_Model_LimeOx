@@ -4,14 +4,14 @@ import hashlib
 import json
 import shutil
 import pandas as pd
-import torch
 from sklearn.metrics import classification_report, confusion_matrix
 
 RUN = Path(__file__).resolve().parent
 FIT = RUN.parents[1] / "07_fit_clusters/run"
 SOURCE = FIT / "category_prototypes"
 
-def main():
+def historical_names():
+    import torch
     model_path = SOURCE / "model.pt"
     names = torch.load(model_path, weights_only=True, map_location="cpu")["names"]
     ids = pd.read_csv(FIT / "cluster_ids.csv").set_index("article_id", verify_integrity=True)
@@ -41,5 +41,35 @@ def main():
                    all_assignments_final=True, model_sha256=hashlib.sha256(model_path.read_bytes()).hexdigest())
     (RUN / "summary.json").write_text(json.dumps(summary, indent=2))
 
+
+def main(source_file, out):
+    import sys
+    sys.path.insert(0, str(SOURCE))
+    from taxonomy import IDS, NAMES, PARENT
+    frame = pd.read_csv(source_file)
+    frame["label"] = frame.source_label.map(PARENT)
+    if frame.article_id.duplicated().any() or not frame.label.map(IDS).eq(frame.cluster).all():
+        raise ValueError("Stage 07 cluster IDs disagree with the public taxonomy")
+    frame = frame.rename(columns={"cluster":"label_id"})
+    out.mkdir(parents=True, exist_ok=True)
+    frame.to_csv(out / "article_assignments.csv", index=False)
+    frame.groupby(["label_id","label"]).size().rename("articles").to_csv(out / "cluster_names.csv")
+    if not (SOURCE / "article_assignments.csv").is_file():
+        print("Published", len(frame), "labels. Historical teacher audit unavailable.")
+        return
+    audit = pd.read_csv(SOURCE / "article_assignments.csv")
+    held = audit.loc[audit.split.eq("test")]
+    ref = held.ai_reference_category.map(PARENT)
+    pred = held.proposed_category.map(PARENT)
+    report = classification_report(ref, pred, labels=NAMES, output_dict=True, zero_division=0)
+    (out / "teacher_test_report.json").write_text(json.dumps(report, indent=2))
+    print("Published", len(frame), "labels. Held-out teacher agreement:", report["accuracy"])
+
+
 if __name__ == "__main__":
-    main()
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--input", type=Path, default=FIT / "six_class/cluster_ids.csv")
+    parser.add_argument("--output-dir", type=Path, default=RUN / "six_class")
+    args = parser.parse_args()
+    main(args.input, args.output_dir)

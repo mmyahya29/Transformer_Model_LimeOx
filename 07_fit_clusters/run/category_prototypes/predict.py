@@ -1,4 +1,5 @@
 """Score new summaries and measure sentence contributions against the closest rival."""
+from taxonomy import IDS, PARENT
 from neighbors import neighborhood
 from prototype_model import FittedPrototypes
 import argparse
@@ -46,7 +47,7 @@ class SummaryPredictor:
             vectors.append(.65*neighborhood(bge_vectors,self.memory))
         return self.model(torch.cat(vectors, dim=1))
 
-    def predict_many(self, summaries):
+    def predict_many(self, summaries, *, fine=False):
         texts = list(summaries)
         if any(not isinstance(text,str) or not text.strip() for text in texts):
             raise ValueError("Each summary must be a nonempty string.")
@@ -55,7 +56,9 @@ class SummaryPredictor:
             probabilities = self.scores(texts[start:start+128]).softmax(1)
             scores, indices = probabilities.max(1)
             for score, c in zip(scores.tolist(),indices.tolist()):
-                rows.append(dict(cluster=c, category=self.names[c], score=score,
+                source = self.names[c]
+                parent = PARENT[source]
+                rows.append(dict(cluster=c if fine else IDS[parent], category=source if fine else parent, source_label=source, score=score,
                                  passes_threshold=score >= self.thresholds[c]))
         return rows
 
@@ -118,7 +121,7 @@ if __name__ == "__main__":
         try:
             for i, part in enumerate(pd.read_csv(args.input,chunksize=512,keep_default_na=False)):
                 predictions = predictor.predict_many(part["summary"])
-                for column in ("cluster","category","score","passes_threshold"):
+                for column in ("cluster","category","source_label","score","passes_threshold"):
                     part[column] = [row[column] for row in predictions]
                 part.to_csv(pending,mode="a",header=i==0,index=False)
             os.replace(pending,args.output)

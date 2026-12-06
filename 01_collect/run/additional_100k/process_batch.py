@@ -133,6 +133,11 @@ assert np.load(VECTORS/'embeddings.npy',mmap_mode='r').shape[0]==len(summaries)
 display(pd.Series(feature_meta,name='value').to_frame())
 display(Image(filename=str(VECTORS/'feature_overview.png')))
 
+if os.environ.get('NEWS_POOL_BEFORE_SPLIT') == '1':
+ summaries[['article_id','story_group_id','summary']].to_csv(VECTORS/'summaries_for_clustering.csv',index=False)
+ print('Batch ready for pooled six-category assignment and split.',flush=True)
+ raise SystemExit(0)
+
 sys.path.insert(0,str(ROOT/'07_fit_clusters/run/category_prototypes'))
 from predict import SummaryPredictor
 from sklearn.decomposition import PCA
@@ -159,7 +164,7 @@ else:
  teacher=SummaryPredictor(ROOT/'07_fit_clusters/run/category_prototypes')
  labels=[]
  for start in range(0,len(summaries),512):
-  labels.extend(teacher.predict_many(summaries.summary.iloc[start:start+512].astype(str)))
+  labels.extend(teacher.predict_many(summaries.summary.iloc[start:start+512].astype(str), fine=True))
   print(f'Cluster model labeled {min(start+512,len(summaries)):,}/{len(summaries):,}',flush=True)
  assert len(labels)==len(summaries)
  label_order=list(teacher.names)

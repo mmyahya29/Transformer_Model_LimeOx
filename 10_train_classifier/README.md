@@ -1,44 +1,25 @@
-# 10 · Train the classifier
+# 10 · Train and use the six-class summary classifier
 
-[Open the executed notebook](10_train_classifier.ipynb) · [Repository setup](../README.md)
+The selected model fine-tunes pretrained RoBERTa-base from a fresh six-output head. It reads up to 256 summary tokens, mean-pools the content-token vectors and applies a 256-unit dense layer, layer normalization, GELU, dropout (0.3) and six logits. Output IDs follow the Stage 07 order. The recorded Colab run used batches of 64, AdamW, label smoothing of 0.05 and unweighted cross-entropy. Validation macro-F1 selected epoch 5.
 
-Run the commands below from the repository root after activating the environment.
-
-**Input** · Stage 09 split CSVs, the RoBERTa base encoder and the JSON training profile. The model tokenizes summaries directly. Use the following command for a baseline run or to resume its saved checkpoint.
+**Reproduce training.** Upload the Stage 09 `six_class_training_inputs.zip` to My Drive and run the [six-class Colab notebook](../cloud/six_class_training/six_class_training.ipynb) on a GPU. Its results archive contains the selected weights, tokenizer, optimizer checkpoint, histories and held-out report. The local hardware profile reads the same CSVs and writes its own artifacts:
 
 ```powershell
 python -u 10_train_classifier/run/train.py --config 10_train_classifier/run/train_config.json
 ```
 
-**Output** · Under `10_train_classifier/run/artifacts/weighted_sqrt/`, `best_model.pt` and `tokenizer/` serve predictions. `resume_checkpoint.pt` restores the optimizer and training position. `training_history.csv`, class reports and confusion matrices record results. To monitor from a second shell:
+**Classify a summary.** Restore `best_six_class_model.pt` and its sibling `tokenizer/` from the Colab archive to `10_train_classifier/run/artifacts/six_class/`. The default predictor returns the six-class ID, name and probability. For a saved Stage 04 corpus replace `--summary` with `--parquet path/to/summarized.parquet`.
 
 ```powershell
-Get-Content 10_train_classifier/run/artifacts/weighted_sqrt/progress.jsonl -Tail 5 -Wait
+python 10_train_classifier/run/predict.py --summary "Oil producers cut output as crude prices rose and refiners reported lower margins."
 ```
 
-### Stage 10 · Predict with the retained epoch-3 model
+**Evaluate.** With the active split and checkpoint restored, run `python 10_train_classifier/run/evaluate.py`. The stage notebook displays saved results without launching training. Use an explicit historical checkpoint for ten-class inference.
 
-Restore `best_model.pt` and its sibling `tokenizer/` to the artifact directory above. The default CLI uses those files and reads the class order from the checkpoint. It fetches the base encoder architecture config on first use if necessary. For offline use add `--encoder-config PATH` pointing to a local directory containing RoBERTa’s matching `config.json`. Use stage 03 to summarize a raw article first.
+## Why the classifier changed
 
-```powershell
-python 10_train_classifier/run/predict.py --summary "The striker scored twice in the league final. His team won the championship after extra time." --summary "Crude oil production fell as refiners scheduled maintenance. Energy companies reported lower output from several fields."
-```
+The original ten-class model reached 89.49% test accuracy. Targeting minority classes with extra examples, alternate summaries and focal loss raised recall for some rare labels but produced too many false positives on fresh stories (69.48% accuracy). The all-real ten-class continuation recovered to 89.33% on that fresh test set. Mapping those same predictions to the six broader sections raised accuracy to 90.57%. This motivated a fresh classifier with six outputs.
 
-**Output** · One JSON line per input in order, with `label_id`, `category` and the winning softmax `score`. For a different completed run, pass `--checkpoint path/to/best_model.pt` with its matching tokenizer nearby. This command performs inference without training or requiring the stage 07 model.
+The six-output model reached **91.26% test accuracy and 90.62% macro-F1** on 17,669 summaries. Validation peaked at 90.76% accuracy and 90.18% macro-F1 in the available history. Validation loss was lowest at epoch 2, while training accuracy rose to 97.81% by epoch 5. The larger training gap and 1,059 of 1,544 errors involving health/other identify where the model still struggles. The broader task cleared 90%; the different test partitions prevent attributing the entire gain to the head. These scores measure reproduction of the frozen cluster labels. [Epochs, class-wise results and three historical trials](10_train_classifier.ipynb)
 
-The retained checkpoint classified the first example as **sports** (ID 2, score 0.9131) and the second as **energy** (ID 8, score 0.9721) on CPU. Scores describe the model's preference among the ten labels.
-
-### Classify an existing scrape without rebuilding the models
-
-Place your accepted **English** CSV at `incoming/articles.csv`. Give each row an `article_id`, `article_url`, `source_domain` (or `source`), `title` and `body` (or `body_text`), preserving paragraph breaks. With stage 03 credentials and the retained stage 10 assets available, run:
-
-```powershell
-New-Item -ItemType Directory -Force incoming/work | Out-Null
-python 02_clean/run/preprocess_clean.py --input incoming/articles.csv --output incoming/work/clean.parquet
-python 03_nvidia_summarization/run/summarize_articles.py --run --input incoming/work/clean.parquet --ledger-file incoming/work/summaries.sqlite3 --output incoming/work/summarized.parquet
-python 10_train_classifier/run/predict.py --parquet incoming/work/summarized.parquet | Set-Content -Encoding utf8 incoming/work/predictions.jsonl
-```
-
-Each prediction includes the source article ID. If you already have stage 04 output, pass `04_publish_summaries/run/summarized.parquet` directly to the last command. Missing summaries must be completed before classification.
-
-To recompute the final held-out report with the retained checkpoint, set `$env:NEWS_RUN_NAME = "weighted_sqrt"` and run `python 10_train_classifier/run/evaluate.py`. Results are written under `10_train_classifier/run/evaluation/weighted_sqrt/`. The notebook reads the saved reports and compares completed runs.
+[Stage findings](summary.md)

@@ -1,13 +1,9 @@
-# 08 · Publish cluster names and final labels
+# 08 · Publish the six final labels
 
-[Open the executed notebook](08_name_clusters.ipynb) · [Repository setup](../README.md)
+Run `python 08_name_clusters/run/name_clusters.py` from the project root. It reads Stage 07’s `run/six_class/cluster_ids.csv`, verifies each integer against the fixed category order, and publishes `run/six_class/article_assignments.csv` and `cluster_names.csv`. The article ID, story group, summary and fine source label travel with the published target. Stage 10 uses only the summary as input.
 
-Run the commands below from the repository root after activating the environment.
+The names describe the merged sections directly. Keeping the fine label makes it possible to ask whether an error in `health_other` originated in health coverage or in an already ambiguous “other” story. No per-article AI inference is needed to name a new summary. For the historical teacher audit, restore `07_fit_clusters/run/category_prototypes/article_assignments.csv`. Its held-out AI references are mapped to the same six names for the separate `teacher_test_report.json` report. The teacher benchmark covers 6,214 articles; the active assignment file covers 117,802.
 
-**Input** · Stage 07 numeric assignments, fitted category map and assignment audit. Use the model’s ordered category names as the targets for the transformer.
+[Assignment counts and interactive summary map](08_name_clusters.ipynb)
 
-```powershell
-python 08_name_clusters/run/name_clusters.py
-```
-
-**Output** · `08_name_clusters/run/article_assignments.csv`, `cluster_names.csv` and `category_metrics.csv`. Inspect assignments in `08_name_clusters/08_name_clusters.ipynb`.
+[Stage findings](summary.md)

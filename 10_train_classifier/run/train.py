@@ -69,8 +69,8 @@ class SummaryDataset(Dataset):
         if self.paired:
             self.text = list(zip(frame.title.astype(str), self.text))
         self.labels = frame.label_id.astype(int).to_numpy()
-        teacher_columns = [f"teacher_{i}" for i in range(10)]
-        self.teacher = frame[teacher_columns].to_numpy(dtype="float32") if set(teacher_columns).issubset(frame.columns) else None
+        teacher_columns = sorted((c for c in frame if c.startswith("teacher_") and c[8:].isdigit()), key=lambda c: int(c[8:]))
+        self.teacher = frame[teacher_columns].to_numpy(dtype="float32") if teacher_columns else None
         self.tokenizer = tokenizer
         self.max_length = max_length
 
@@ -166,10 +166,11 @@ def train(args):
     split_dir = Path(args.split_dir).resolve()
     output_dir = Path(args.output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    class_names = CLASS_NAMES
-    if args.input_mode == "title_summary":
+    manifest_file = split_dir / "summary.json"
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8")) if manifest_file.is_file() else {}
+    class_names = manifest.get("classes", CLASS_NAMES)
+    if args.input_mode == "title_summary" or "classes" in manifest:
         import hashlib
-        manifest = json.loads((split_dir / "summary.json").read_text(encoding="utf-8"))
         class_names = manifest["classes"]
         for file in ("train.csv","val.csv","test.csv"):
             with (split_dir / file).open("rb") as stream:

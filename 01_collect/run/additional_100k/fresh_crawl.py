@@ -57,16 +57,26 @@ for number in range(1,6):
  batch_id=f'batch_{number:04d}'
  env=os.environ.copy()
  env.update({'NEWS_BATCH_ID':batch_id,'NEWS_BATCH_DIR':str(RUN_DIR),'NEWS_RUN_NAME':RUN_NAME})
+ env['NEWS_POOL_BEFORE_SPLIT']='1'
  env['NEWS_STOP_BEFORE_TRAINING']='1'  # Build all batch splits before the single final training run.
  command=[str(PYTHON),'-u',str(batch_script)]
  print(f'Running {batch_id} through pipeline stages. Training stop mode={stop_before_training}',flush=True)
  subprocess.run(command,cwd=ROOT,env=env,check=True)
 
-if stop_before_training:
-    prepare = ROOT / '09_split_dataset/run/prepare_targeted_continuation.py'
-    subprocess.run([str(PYTHON), '-u', str(prepare), '--run-name', RUN_NAME, '--batches', '5'], cwd=ROOT, check=True)
-    print('Step 9 complete. Combined corpus and balanced training split are ready.')
-else:
-    env = dict(os.environ, NEWS_RUN_NAME=RUN_NAME)
-    launcher = ROOT / '10_train_classifier/run/start_continuation_after_step9.py'
-    subprocess.run([str(PYTHON), '-u', str(launcher)], cwd=ROOT, env=env, check=True)
+# Freeze the cohort before splitting. Keep new runs independent of the assessment snapshot.
+parts = [ROOT/'06_embed_summaries/run'/RUN_NAME/f'batch_{i:04d}'/'vectors'/'summaries_for_clustering.csv'
+         for i in range(1, 6)]
+pool = RUN_DIR/'summaries_for_clustering.csv'
+pd.concat([pd.read_csv(path) for path in parts], ignore_index=True).to_csv(pool, index=False)
+clusters = ROOT/'07_fit_clusters/run'/RUN_NAME
+names = ROOT/'08_name_clusters/run'/RUN_NAME
+split = ROOT/'09_split_dataset/run'/RUN_NAME
+def run_stage(script, *args):
+    subprocess.run([str(PYTHON), str(ROOT/script), *map(str,args)], cwd=ROOT, check=True)
+run_stage('07_fit_clusters/run/main.py', '--input', pool, '--output-dir', clusters)
+run_stage('08_name_clusters/run/name_clusters.py', '--input', clusters/'cluster_ids.csv', '--output-dir', names)
+run_stage('09_split_dataset/run/build_splits.py', '--assignments', names/'article_assignments.csv', '--output-dir', split)
+print('Six-category Colab bundle:', split/'six_class_training_inputs.zip')
+if not stop_before_training:
+    run_stage('10_train_classifier/run/train.py', '--split-dir', split, '--output-dir',
+              ROOT/'10_train_classifier/run/artifacts'/RUN_NAME)

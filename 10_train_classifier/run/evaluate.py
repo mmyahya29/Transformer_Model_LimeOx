@@ -15,18 +15,25 @@ from IPython.display import display
 
 ROOT=next(p for p in (Path.cwd().resolve(),*Path.cwd().resolve().parents) if (p/'IMPLEMENTATION_PLAN.md').is_file())
 TRAIN=ROOT/'10_train_classifier/run'
-RUN_NAME=__import__('os').environ.get('NEWS_RUN_NAME','additional_100k')
+RUN_NAME=__import__('os').environ.get('NEWS_RUN_NAME','six_class')
 TRAIN_ARTIFACTS=TRAIN/'artifacts'/RUN_NAME
 SPLIT_ROOT=ROOT/'09_split_dataset/run'/RUN_NAME
 OUT=ROOT/'10_train_classifier/run/evaluation'/RUN_NAME
 OUT.mkdir(parents=True,exist_ok=True)
 profile = TRAIN_ARTIFACTS / 'training_config.json'
-if profile.is_file():
+if RUN_NAME == 'six_class':
+    MODEL_DIR = TRAIN_ARTIFACTS
+    completed = [MODEL_DIR]
+    model_checkpoint = MODEL_DIR / 'best_six_class_model.pt'
+    train = pd.read_csv(SPLIT_ROOT / 'train.csv')
+    test = pd.read_csv(SPLIT_ROOT / 'test.csv')
+    batch_ids = []
+elif profile.is_file():
     config = json.loads(profile.read_text(encoding='utf-8'))
     split_dir = Path(config['split_dir'])
     if not split_dir.is_dir() and RUN_NAME in ('real_article_ce_epoch3', 'weighted_sqrt'):
         # Copied artifacts can retain an absolute path from the training machine.
-        config_path = TRAIN / ('real_article_ce_epoch3.json' if RUN_NAME == 'real_article_ce_epoch3' else 'train_config.json')
+        config_path = TRAIN / ('real_article_ce_epoch3.json' if RUN_NAME == 'real_article_ce_epoch3' else 'ten_class_baseline.json')
         split_dir = ROOT / json.loads(config_path.read_text(encoding='utf-8'))['split_dir']
     MODEL_DIR = TRAIN_ARTIFACTS
     completed = [MODEL_DIR]
@@ -79,8 +86,8 @@ print(f'Aggregate test rows: {len(test):,}; story groups: {test.story_group_id.n
 sys.path.insert(0,str(TRAIN))
 from train import CLASS_NAMES, RobertaSummaryClassifier, SummaryDataset, evaluate
 checkpoint=torch.load(model_checkpoint,map_location='cpu',weights_only=False)
-names=checkpoint['class_names']
-assert names==CLASS_NAMES, f'Checkpoint class map mismatch: {names}'
+names=checkpoint.get('labels') or checkpoint['class_names']
+assert test.label_id.map(dict(enumerate(names))).eq(test.label).all(), 'Test label IDs disagree with checkpoint'
 device=torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 tokenizer=AutoTokenizer.from_pretrained(MODEL_DIR/'tokenizer')
 model=RobertaSummaryClassifier(checkpoint['model_name'],len(names),checkpoint.get('dropout', 0.30),False,checkpoint.get('head_width', 256))
@@ -89,7 +96,7 @@ dataset=SummaryDataset(test,tokenizer,checkpoint['max_length'],'summary')
 loader=DataLoader(dataset,batch_size=1 if device.type=='cuda' else 4,shuffle=False,num_workers=0,
                   pin_memory=device.type=='cuda',collate_fn=dataset.collate)
 weights=checkpoint.get('class_weights')
-criterion=nn.CrossEntropyLoss(weight=torch.tensor(weights,dtype=torch.float32,device=device) if weights is not None else None)
+criterion=nn.CrossEntropyLoss(label_smoothing=.05 if RUN_NAME=='six_class' else 0.,weight=torch.tensor(weights,dtype=torch.float32,device=device) if weights is not None else None)
 result=evaluate(model,loader,device,criterion,len(names))
 y_true=result['labels'];y_pred=result['predictions']
 report=classification_report(y_true,y_pred,labels=list(range(len(names))),target_names=names,

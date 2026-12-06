@@ -124,14 +124,55 @@ def build(assignments_path: Path, articles_path: Path, seed: int = 42,
     return report
 
 
+
+def publish_six(source, out, seed=42):
+    import sys
+    sys.path.insert(0, str(ROOT / "07_fit_clusters/run/category_prototypes"))
+    from taxonomy import NAMES, IDS
+    frame = pd.read_csv(source)
+    if frame.article_id.duplicated().any() or not frame.label.map(IDS).eq(frame.label_id).all():
+        raise ValueError("Invalid finalized assignments")
+    membership = stratified_partition(frame, seed, dict(zip(SPLITS, (.70, .15, .15))))
+    out.mkdir(parents=True, exist_ok=True)
+    counts = {}
+    files = {}
+    columns = ["article_id", "summary", "label", "label_id", "story_group_id", "source_label"]
+    for partition, filename in zip(SPLITS, ("train.csv", "val.csv", "test.csv")):
+        part = frame.loc[membership.eq(partition), columns]
+        if set(part.label) != set(NAMES):
+            raise ValueError(f"Missing categories in {partition}")
+        part.to_csv(out / filename, index=False, lineterminator="\n")
+        counts[partition] = len(part)
+        files[filename] = {"sha256": sha256(out / filename), "rows": len(part)}
+    (out / "summary.json").write_text(json.dumps({"classes": NAMES, "files": files,
+        "seed": seed, "split_counts": counts, "ratios": [.7, .15, .15]}, indent=2))
+    import zipfile
+    from taxonomy import PARENT
+    table = pd.crosstab(membership, frame.label).reindex(index=SPLITS, columns=NAMES)
+    table.rename_axis("split").to_csv(out / "class_counts.csv", lineterminator="\n")
+    files["class_counts.csv"] = {"rows": len(table), "sha256": sha256(out / "class_counts.csv")}
+    manifest = {"files": files, "total_rows": len(frame), "output_labels": NAMES,
+                "split_counts": counts, "merge_map": PARENT, "seed": seed}
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    with zipfile.ZipFile(out / "six_class_training_inputs.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+        for name in [*files, "manifest.json"]:
+            archive.write(out / name, name)
+    print(counts)
+
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--assignments", type=Path, default=DEFAULT_ASSIGNMENTS)
-    parser.add_argument("--articles", type=Path, default=DEFAULT_ARTICLES)
+    parser = argparse.ArgumentParser(description="Create the six-category story-group split and Colab bundle.")
+    parser.add_argument("--assignments", type=Path)
+    parser.add_argument("--output-dir", type=Path, default=OUT / "six_class")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--train-ratio", type=float, default=0.8)
-    parser.add_argument("--validation-ratio", type=float, default=0.1)
-    parser.add_argument("--test-ratio", type=float, default=0.1)
+    parser.add_argument("--historical-ten", action="store_true", help="Rebuild the older 80/10/10 baseline")
+    parser.add_argument("--articles", type=Path, help="Joined metadata for the historical ten-category route")
+    parser.add_argument("--train-ratio", type=float, help="Historical ten-class split override")
+    parser.add_argument("--validation-ratio", type=float)
+    parser.add_argument("--test-ratio", type=float)
     args = parser.parse_args()
-    print(json.dumps(build(args.assignments, args.articles, args.seed, args.train_ratio,
-                           args.validation_ratio, args.test_ratio), indent=2))
+    overrides = (args.train_ratio, args.validation_ratio, args.test_ratio)
+    if args.historical_ten or args.articles or any(r is not None for r in overrides):
+        ratios = [r if r is not None else default for r, default in zip(overrides, (.8, .1, .1))]
+        build(args.assignments or DEFAULT_ASSIGNMENTS, args.articles or DEFAULT_ARTICLES, args.seed, *ratios)
+    else:
+        publish_six(args.assignments or ROOT / "08_name_clusters/run/six_class/article_assignments.csv", args.output_dir, args.seed)

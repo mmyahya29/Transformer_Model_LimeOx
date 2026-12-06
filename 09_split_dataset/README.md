@@ -1,13 +1,9 @@
-# 09 · Split by category and story group
+# 09 · Split the six categories by story group
 
-[Open the executed notebook](09_split_dataset.ipynb) · [Repository setup](../README.md)
+Run `python 09_split_dataset/run/build_splits.py` from the repository root after Stage 08. The default reads `08_name_clusters/run/six_class/article_assignments.csv` and writes `run/six_class/train.csv`, `val.csv`, `test.csv`, class counts, a checksum manifest and `six_class_training_inputs.zip` for Colab.
 
-Run the commands below from the repository root after activating the environment.
+The six-class experiment pools 99,019 previously eligible training rows, 6,167 original validation rows, 6,262 fresh validation rows and 6,354 fresh test rows. The 117,802 rows receive **fresh membership**. Within each merged category the seeded allocator (42) keeps a story group together and targets 70/15/15. The resulting sets have **82,463 / 17,670 / 17,669** articles. Each contains all six labels. The original ten-class holdout scores therefore describe different stories. The six-class training ran on real summaries at their observed frequencies, without augmentation or class weights.
 
-**Input** · Stage 08 assignments and stage 06 BGE `processed_data.csv`. Allocate each category approximately 80/10/10, keeping each story group in one partition. Balance only the training partition when building a continuation.
+[Split counts per category](09_split_dataset.ipynb)
 
-```powershell
-python 09_split_dataset/run/build_splits.py
-```
-
-**Output** · `09_split_dataset/run/train.csv`, `val.csv` and `test.csv` with article ID, story group, summary, label and label ID. Inspect class support in `09_split_dataset/09_split_dataset.ipynb`.
+[Stage findings](summary.md)

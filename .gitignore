@@ -23,6 +23,7 @@
 !/09_split_dataset/09_split_dataset.ipynb
 !/09_split_dataset/README.md
 !/10_train_classifier/10_train_classifier.ipynb
+!/07_fit_clusters/cluster_merge_analysis.ipynb
 !/10_train_classifier/README.md
 !/summary.md
 # The reproduction notebooks use this plan to locate the project root.
@@ -79,3 +80,14 @@ legacy/
 /11_evaluate_report/
 !/cloud/.env.example
 
+
+# Six-class Colab experiment: publish code/docs, keep private article data and run artifacts ignored.
+!/cloud/six_class_training/
+!/cloud/six_class_training/six_class_training.ipynb
+!/cloud/six_class_training/README.md
+
+!/10_train_classifier/run/ten_class_baseline.json
+!/07_fit_clusters/summary.md
+!/08_name_clusters/summary.md
+!/09_split_dataset/summary.md
+!/10_train_classifier/summary.md
